@@ -1,0 +1,70 @@
+name: Deploy PWA to GitHub Pages
+
+# Fork deployment: the app as a PWA at https://<owner>.github.io/<repo>/.
+# GitHub setup: Settings → Pages → Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Upstream publishes with deploy.yml.
+    if: github.repository != 'Ivan-Malinovski/calino'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+        # version auto-read from packageManager field
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+        env:
+          CALINO_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          CALINO_ENABLE_SW: 'true'
+
+      # GitHub Pages has no SPA fallback: 404.html redirects deep links back to
+      # index.html and must keep the /<repo>/ segment.
+      - name: Keep base path in SPA 404 redirect
+        run: |
+          sed -i 's/var pathSegmentsToKeep = 0/var pathSegmentsToKeep = 1/' dist/404.html
+          grep -q 'var pathSegmentsToKeep = 1' dist/404.html
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
