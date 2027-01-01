@@ -45,6 +45,8 @@ jobs:
           path: dist
 
   deploy:
+    # Forks publish with their own workflow (e.g. deploy-pwa.yml).
+    if: github.repository == 'Ivan-Malinovski/calino'
     needs: build
     runs-on: ubuntu-latest
     environment:
